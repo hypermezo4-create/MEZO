@@ -7,8 +7,8 @@ export async function GET() {
         const devices = await prisma.device.findMany({
             include: {
                 roms: {
-                    select: {
-                        id: true,
+                    orderBy: {
+                        releaseDate: "desc",
                     },
                 },
             },

@@ -9,8 +9,26 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space-grotesk" });
 
 export const metadata: Metadata = {
-    title: "DeadZone ROM",
-    description: "Premium DeadZone Android ROM builds for Snapdragon and MTK devices.",
+    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+    title: {
+        default: "DeadZone HyperOS Engineering",
+        template: "%s | DeadZone",
+    },
+    description: "DeadZone HyperOS Engineering builds a premium ROM experience for Snapdragon and MTK devices, with release metadata, changelogs, checksums, and install guidance.",
+    openGraph: {
+        title: "DeadZone HyperOS Engineering",
+        description: "Premium HyperOS ROM portal for Snapdragon and MTK devices with codename-first release metadata and install guidance.",
+        siteName: "DeadZone",
+        type: "website",
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: "DeadZone HyperOS Engineering",
+        description: "Premium HyperOS ROM portal for Snapdragon and MTK devices.",
+    },
+    icons: {
+        icon: "/icon.svg",
+    },
 };
 
 export default function RootLayout({

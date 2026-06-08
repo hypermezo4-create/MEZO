@@ -3,167 +3,131 @@
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { Starfield } from "@/components/starfield";
-import { GlassCard, RomBadge, SectionHeader, StatusBadge } from "@/components/ui/deadzone";
-import { allDevices, mtkDevices, snapdragonDevices, DeadZoneDevice } from "@/data/deadzone-devices";
+import { DeviceImage } from "@/components/device-image";
+import { GlassCard, RomBadge, SectionHeader } from "@/components/ui/deadzone";
+import { Device, deviceCounts, devices as staticDevices, mergeApiDevices } from "@/data/deadzone-registry";
 import { cn } from "@/lib/utils";
-import { Cpu, Monitor, Search } from "lucide-react";
+import { Cpu, Database, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { useEffect, useMemo, useState } from "react";
-import { DeviceImage } from "@/components/device-image";
+import { useEffect, useMemo, useState } from "react";
 
-type DeviceRow = DeadZoneDevice & {
-    romCount: number;
-};
+const filters = ["All", "MTK", "Snapdragon", "Xiaomi", "Redmi", "POCO", "Pad", "Stable", "Legend", "Gaming", "EPiC", "Available", "Coming Soon"] as const;
+
+function statusLabel(status: Device["status"]) {
+    if (status === "available") return "Available";
+    if (status === "testing") return "Testing";
+    return "Coming Soon";
+}
+
+function statusAccent(status: Device["status"]) {
+    if (status === "available") return "cyan";
+    if (status === "testing") return "gold";
+    return "slate";
+}
 
 export default function DevicesPage() {
     const searchParams = useSearchParams();
     const initialSoc = searchParams.get("soc");
-    const [search, setSearch] = useState("");
-    const [soc, setSoc] = useState<"All" | "MTK" | "Snapdragon">(initialSoc === "MTK" || initialSoc === "Snapdragon" ? initialSoc : "All");
-    const [rows, setRows] = useState<DeviceRow[]>(allDevices.map((device) => ({ ...device, romCount: 0 })));
+    const [query, setQuery] = useState("");
+    const [activeFilter, setActiveFilter] = useState<(typeof filters)[number]>(initialSoc === "MTK" || initialSoc === "Snapdragon" ? initialSoc : "All");
+    const [rows, setRows] = useState<Device[]>(staticDevices);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const fetchDevices = async () => {
+        async function loadDevices() {
             try {
-                const res = await fetch("/api/devices");
-                const data = await res.json();
-                if (!Array.isArray(data) || data.length === 0) return;
-
-                const byCodename = new Map(data.map((device: any) => [device.codename, device]));
-                setRows(allDevices.map((device) => {
-                    const apiDevice: any = byCodename.get(device.codename);
-                    return {
-                        ...device,
-                        romCount: apiDevice?.romCount || apiDevice?.roms?.length || 0,
-                    };
-                }));
+                const response = await fetch("/api/devices");
+                const data = await response.json();
+                if (Array.isArray(data)) setRows(mergeApiDevices(data));
             } catch (error) {
-                console.error("Devices page fetch failed:", error);
+                console.error("Device matrix fetch failed:", error);
+            } finally {
+                setLoading(false);
             }
-        };
-        fetchDevices();
+        }
+        loadDevices();
     }, []);
 
-    const filtered = useMemo(() => {
-        const query = search.toLowerCase();
-        return rows.filter((device) => {
-            const matchesSearch = device.codename.includes(query) ||
-                device.name.toLowerCase().includes(query) ||
-                device.brand.toLowerCase().includes(query) ||
-                device.soc.toLowerCase().includes(query);
-            const matchesSoc = soc === "All" || device.soc === soc;
-            return matchesSearch && matchesSoc;
-        });
-    }, [rows, search, soc]);
+    const counts = deviceCounts(rows);
 
-    const groups = [
-        { key: "MTK" as const, label: "MTK Devices", devices: filtered.filter((device) => device.soc === "MTK"), accent: "purple" as const },
-        { key: "Snapdragon" as const, label: "Snapdragon Devices", devices: filtered.filter((device) => device.soc === "Snapdragon"), accent: "blue" as const },
-    ];
+    const filtered = useMemo(() => {
+        const needle = query.trim().toLowerCase();
+        return rows.filter((device) => {
+            const matchesSearch = !needle || [device.codename, device.name, device.brand, device.soc, device.platform || ""].some((field) => field.toLowerCase().includes(needle));
+            const matchesFilter =
+                activeFilter === "All" ||
+                device.soc === activeFilter ||
+                device.brand === activeFilter ||
+                device.styles.includes(activeFilter as any) ||
+                (activeFilter === "Available" && device.status === "available") ||
+                (activeFilter === "Coming Soon" && device.status === "coming-soon");
+            return matchesSearch && matchesFilter;
+        });
+    }, [activeFilter, query, rows]);
 
     return (
-        <main className="min-h-screen relative">
+        <main className="relative min-h-screen">
             <Starfield />
             <Navbar />
 
             <section className="px-6 pb-20 pt-36">
                 <div className="mx-auto max-w-7xl">
-                    <SectionHeader
-                        eyebrow="Device Support Matrix"
-                        title={<>MTK and Snapdragon <span className="text-gradient">separated clearly</span>.</>}
-                        description="Search by device name or codename, filter by SoC group, and open builds only when ROMs are available."
-                        align="center"
-                    />
+                    <SectionHeader eyebrow="Supported Devices" title={<>Full DeadZone <span className="text-gradient">device matrix</span>.</>} description="A complete searchable registry for MTK and Snapdragon targets. Availability follows registered ROM records." align="center" />
 
                     <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
-                        <GlassCard accent="purple" className="p-5">
-                            <p className="text-4xl font-black text-white">{mtkDevices.length}</p>
-                            <p className="text-xs font-black uppercase tracking-[0.22em] text-purple-200">MTK Devices</p>
-                        </GlassCard>
-                        <GlassCard accent="blue" className="p-5">
-                            <p className="text-4xl font-black text-white">{snapdragonDevices.length}</p>
-                            <p className="text-xs font-black uppercase tracking-[0.22em] text-blue-200">Snapdragon Devices</p>
-                        </GlassCard>
-                        <GlassCard accent="cyan" className="p-5">
-                            <p className="text-4xl font-black text-white">{allDevices.length}</p>
-                            <p className="text-xs font-black uppercase tracking-[0.22em] text-cyan-200">Total Devices</p>
-                        </GlassCard>
+                        <GlassCard accent="purple" className="p-5"><p className="text-4xl font-black text-white">{counts.mtk}</p><p className="mt-2 text-xs font-black uppercase tracking-[0.22em] text-purple-200">MTK Count</p></GlassCard>
+                        <GlassCard accent="blue" className="p-5"><p className="text-4xl font-black text-white">{counts.snapdragon}</p><p className="mt-2 text-xs font-black uppercase tracking-[0.22em] text-blue-200">Snapdragon Count</p></GlassCard>
+                        <GlassCard accent="cyan" className="p-5"><p className="text-4xl font-black text-white">{counts.total}</p><p className="mt-2 text-xs font-black uppercase tracking-[0.22em] text-cyan-200">Total Count</p></GlassCard>
                     </div>
 
-                    <div className="mb-10 grid gap-4 lg:grid-cols-[1fr_auto]">
+                    <div className="mb-8 grid gap-4 lg:grid-cols-[1fr_auto]">
                         <div className="relative">
                             <Search className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-600" />
-                            <input
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                                placeholder="Search codename, device name, brand, or SoC..."
-                                className="min-h-14 w-full rounded-2xl border border-white/10 bg-white/[0.05] py-4 pl-14 pr-5 text-white outline-none focus:border-cyan-300/40 focus:ring-2 focus:ring-cyan-500/20"
-                            />
+                            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search codename, marketing name, brand, or SoC..." className="min-h-14 w-full rounded-2xl border border-white/10 bg-white/[0.05] py-4 pl-14 pr-5 text-white outline-none focus:border-cyan-300/40 focus:ring-2 focus:ring-cyan-500/20" />
                         </div>
                         <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
-                            {(["All", "MTK", "Snapdragon"] as const).map((item) => (
-                                <button
-                                    key={item}
-                                    onClick={() => setSoc(item)}
-                                    className={cn(
-                                        "min-h-14 shrink-0 rounded-2xl px-5 text-xs font-black uppercase tracking-[0.16em]",
-                                        soc === item ? "bg-cyan-400 text-slate-950" : "border border-white/10 bg-white/[0.04] text-zinc-400"
-                                    )}
-                                >
-                                    {item}
-                                </button>
-                            ))}
+                            {filters.map((filter) => <button key={filter} onClick={() => setActiveFilter(filter)} className={cn("min-h-14 shrink-0 rounded-2xl px-5 text-xs font-black uppercase tracking-[0.14em]", activeFilter === filter ? "bg-cyan-400 text-slate-950" : "border border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white")}>{filter}</button>)}
                         </div>
                     </div>
 
-                    <div className="space-y-10">
-                        {groups.map((group) => (
-                            <section key={group.key}>
-                                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                                    <h2 className="text-2xl font-black text-white">{group.label}</h2>
-                                    <RomBadge accent={group.accent}>{group.devices.length} shown</RomBadge>
-                                </div>
-                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                                    {group.devices.map((device) => {
-                                        const hasRoms = device.romCount > 0;
-                                        return (
-                                            <GlassCard key={device.codename} accent={group.accent} className="p-5">
-                                                <DeviceImage codename={device.codename} name={device.name} src={device.image} alt={device.imageAlt} soc={device.soc} className="mb-5" />
-                                                <div className="mb-5 flex items-start justify-between gap-4">
-                                                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-current/20 bg-white/[0.05]">
-                                                        {device.soc === "MTK" ? <Monitor className="h-6 w-6" /> : <Cpu className="h-6 w-6" />}
-                                                    </div>
-                                                    <StatusBadge comingSoon={!hasRoms} stable={hasRoms} />
-                                                </div>
-                                                <h3 className="text-lg font-black text-white">{device.name}</h3>
-                                                <p className="mt-2 font-mono text-xs uppercase tracking-[0.24em] text-zinc-500">{device.codename}</p>
-                                                <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
-                                                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-                                                        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">SoC</p>
-                                                        <p className="mt-1 font-bold text-white">{device.soc}</p>
-                                                    </div>
-                                                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-                                                        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">ROMs</p>
-                                                        <p className="mt-1 font-bold text-white">{hasRoms ? device.romCount : "Soon"}</p>
-                                                    </div>
-                                                </div>
-                                                {hasRoms ? (
-                                                    <Link href={`/download/${device.codename}`} className="mt-5 flex min-h-12 items-center justify-center rounded-2xl bg-cyan-400 px-4 text-xs font-black uppercase tracking-[0.16em] text-slate-950">
-                                                        Open Builds
-                                                    </Link>
-                                                ) : (
-                                                    <div className="mt-5 flex min-h-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-                                                        Coming Soon
-                                                    </div>
-                                                )}
-                                            </GlassCard>
-                                        );
-                                    })}
-                                </div>
-                            </section>
-                        ))}
-                    </div>
+                    {loading ? (
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                            {Array.from({ length: 9 }).map((_, index) => <GlassCard key={index} accent="slate" className="h-[340px] animate-pulse p-5" />)}
+                        </div>
+                    ) : filtered.length ? (
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                            {filtered.map((device) => (
+                                <GlassCard key={device.codename} accent={device.soc === "MTK" ? "purple" : "blue"} className="p-5">
+                                    <DeviceImage codename={device.codename} name={device.name} src={device.image} alt={device.imageAlt} soc={device.soc} className="mb-5" />
+                                    <div className="flex items-start justify-between gap-4">
+                                        <div>
+                                            <h3 className="text-lg font-black text-white">{device.name}</h3>
+                                            <p className="mt-2 font-mono text-xs uppercase tracking-[0.24em] text-zinc-500">{device.codename}</p>
+                                        </div>
+                                        <RomBadge accent={statusAccent(device.status) as any}>{statusLabel(device.status)}</RomBadge>
+                                    </div>
+                                    <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+                                        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3"><p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">SoC</p><p className="mt-1 font-bold text-white">{device.soc}</p></div>
+                                        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3"><p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">Brand</p><p className="mt-1 font-bold text-white">{device.brand}</p></div>
+                                        <div className="col-span-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3"><p className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">Platform</p><p className="mt-1 font-bold text-white">{device.platform || "HyperOS 3"}</p></div>
+                                    </div>
+                                    <div className="mt-5 flex flex-wrap gap-2">
+                                        {device.styles.map((style) => <RomBadge key={style} accent={style === "Legend" ? "gold" : style === "Gaming" ? "magenta" : style === "EPiC" ? "purple" : "cyan"}>{style}</RomBadge>)}
+                                    </div>
+                                    <Link href={`/download?device=${device.codename}`} className="mt-5 flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-cyan-400 px-4 text-xs font-black uppercase tracking-[0.16em] text-slate-950">
+                                        <Cpu className="h-4 w-4" /> Open Downloads
+                                    </Link>
+                                </GlassCard>
+                            ))}
+                        </div>
+                    ) : (
+                        <GlassCard accent="slate" className="p-10 text-center">
+                            <Database className="mx-auto mb-4 h-10 w-10 text-zinc-500" />
+                            <h3 className="text-xl font-black text-white">No devices match this view</h3>
+                            <p className="mt-2 text-sm text-zinc-500">Adjust the search or filter. The matrix never renders blank.</p>
+                        </GlassCard>
+                    )}
                 </div>
             </section>
 

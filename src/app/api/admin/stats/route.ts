@@ -1,7 +1,20 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 
+const emptyStats = {
+    devices: 0,
+    roms: 0,
+    downloads: 0,
+    team: 0,
+    trajectory: Array(12).fill(0),
+    monthlyTrajectory: Array(12).fill(0),
+};
+
 export async function GET() {
+    if (!process.env.DATABASE_URL) {
+        return NextResponse.json(emptyStats);
+    }
+
     try {
         const [deviceCount, romCount, downloadCount, teamCount] = await Promise.all([
             prisma.device.count(),
@@ -58,6 +71,6 @@ export async function GET() {
         });
     } catch (error) {
         console.error("Dashboard stats fetch failed:", error);
-        return NextResponse.json({ error: "Failed to fetch dashboard stats" }, { status: 500 });
+        return NextResponse.json(emptyStats);
     }
 }

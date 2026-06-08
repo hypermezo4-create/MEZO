@@ -5,15 +5,28 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
     request: Request,
-    { params }: { params: { id: string } }
+    { params }: { params: { codename: string } }
 ) {
     try {
+        const device = await prisma.device.findUnique({
+            where: {
+                codename: params.codename,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!device) {
+            return NextResponse.json({ error: "Device not found" }, { status: 404 });
+        }
+
         const roms = await prisma.rom.findMany({
             where: {
-                deviceId: params.id,
+                deviceId: device.id,
             },
             orderBy: {
-                version: "desc",
+                releaseDate: "desc",
             },
         });
 
